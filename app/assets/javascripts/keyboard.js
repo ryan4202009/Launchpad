@@ -154,25 +154,28 @@ var Keyboard_Space = new function(){
         }
     }
     
-    Keyboard.prototype.midiKeyUp = function(kc){
+    Keyboard.prototype.midiKeyUp = function(kc, editorPlayback){
         if(this.switchSoundPackCheck(kc)){
             // do nothing
         }
         else{
             var kcInd = this.getKeyInd(kc);
-            if(currentSounds[currentSoundPack][kcInd] != null){
-                if($(".button-"+(kcInd)+"").attr("pressure") == "true")
-                    currentSounds[currentSoundPack][kcInd].stop();
+            var pack = currentSoundPack;
+            if(currentSounds[pack][kcInd] != null){
+                if(editorPlayback){
+                    var editorQueue = editorSoundIds[pack][kcInd] || [];
+                    var editorId = editorQueue.shift();
+                    if(editorId != null) currentSounds[pack][kcInd].stop(editorId);
+                }
+                else if($(".button-"+(kcInd)+"").attr("pressure") == "true"){
+                    if(liveSoundIds[pack][kcInd] != null)
+                        currentSounds[pack][kcInd].stop(liveSoundIds[pack][kcInd]);
+                    liveSoundIds[pack][kcInd] = null;
+                }
                 $(".button-"+(kcInd)+"").attr("released","true");
-                // holdToPlay coloring, turned off for now
-
-                // Removes Style Attribute to clean up HTML
                 $(".button-"+(kcInd)+"").removeAttr("style");
-
                 if($(".button-"+(kcInd)+"").hasClass("pressed") == true)
-                	$(".button-"+(kcInd)+"").removeClass("pressed");
-
-                //$(".button-"+(kcInd)+"").css("background-color", $(".button-"+(kcInd)+"").attr("pressure") == "true" ? "lightgray" : "white");
+                    $(".button-"+(kcInd)+"").removeClass("pressed");
             }
         }
     }
@@ -191,45 +194,50 @@ var Keyboard_Space = new function(){
         }
     }
     
-    Keyboard.prototype.midiKeyDown = function(kc){
+    Keyboard.prototype.midiKeyDown = function(kc, editorPlayback){
         if(this.switchSoundPackCheck(kc)){
             // do nothing
         }
         else{
             var kcInd = this.getKeyInd(kc);
-            if(currentSounds[currentSoundPack][kcInd] != null){
-                // During autoplay, let Howler start a fresh voice for each chart hit.
-                // Calling stop() first kills any active voice for this pad, which can make
-                // fast repeated notes sound skipped. Keep the old retrigger behavior for
-                // manual keyboard play, while allowing autoplay's release timer to manage
-                // hold-to-play pads.
-                if (!window.LAUNCHPAD_AUTOPLAY_ACTIVE)
-                    currentSounds[currentSoundPack][kcInd].stop();
-                currentSounds[currentSoundPack][kcInd].play();
+            var pack = currentSoundPack;
+            var sound = currentSounds[pack][kcInd];
+            if(sound != null){
+                if(editorPlayback){
+                    if(!editorSoundIds[pack][kcInd]) editorSoundIds[pack][kcInd] = [];
+                    sound.play(function(id){
+                        editorSoundIds[pack][kcInd].push(id);
+                    });
+                }
+                else{
+                    if(liveSoundIds[pack][kcInd] != null)
+                        sound.stop(liveSoundIds[pack][kcInd]);
+                    sound.play(function(id){
+                        liveSoundIds[pack][kcInd] = id;
+                    });
 
-                if (!window.LAUNCHPAD_AUTOPLAY_ACTIVE) currentSongData["linkedAreas"]["chain"+(currentSoundPack+1)].forEach(function(el, ind, arr){
-                    // for ever linked area array
-                    for(var j = 0; j < el.length; j++){
-                        // if key code is in linked area array
-                        if(kcInd == el[j]){
-                            // stop all other sounds in linked area array
+                    // Linked-area muting applies only to live pad presses.
+                    // Editor playback voices remain audible underneath new recordings.
+                    currentSongData["linkedAreas"]["chain"+(pack+1)].forEach(function(el){
+                        if(el.indexOf(kcInd) != -1){
                             for(var k = 0; k < el.length; k++){
-                                if(k != j)
-                                    currentSounds[currentSoundPack][el[k]].stop();
+                                var linkedInd = el[k];
+                                if(linkedInd != kcInd && liveSoundIds[pack][linkedInd] != null){
+                                    if(currentSounds[pack][linkedInd] != null)
+                                        currentSounds[pack][linkedInd].stop(liveSoundIds[pack][linkedInd]);
+                                    liveSoundIds[pack][linkedInd] = null;
+                                }
                             }
-                            break;
                         }
-                    }
-                });
-                
-                // set button color and attribute
+                    });
+                }
+
                 $(".button-"+(kcInd)+"").addClass("pressed");
                 $(".button-"+(kcInd)+"").attr("released","false");
-                //$(".button-"+(kcInd)+"").css("background-color","rgb(255,160,0)");
             }
         }
     }
-    
+
     // shows and formats all of the UI elements
     Keyboard.prototype.initUI = function(){
         // create new editor and append it to the body element
@@ -305,6 +313,10 @@ var Keyboard_Space = new function(){
     var numSoundsLoaded = 0;
     // howl objects for current song
     var currentSounds = [];
+    // Keep editor playback voices separate from live pad voices so recording
+    // over an existing chart never cuts off the backing notes.
+    var liveSoundIds = [[], [], [], []];
+    var editorSoundIds = [[], [], [], []];
     // reference to current song data
     var songDatas = [equinoxData, animalsData, electroData, ghetData, kyotoData, aeroData];
     var currentSongInd = 0;
