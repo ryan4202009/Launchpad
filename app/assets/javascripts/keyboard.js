@@ -186,9 +186,14 @@ var Keyboard_Space = new function(){
     // play the key by finding the mapping,
     // stopping all sounds in key's linkedArea
     // and then playing sound
+    Keyboard.prototype.isLiveKeyHeld = function(kc){
+        var keyInd = this.getKeyInd(kc);
+        return keyInd >= 0 && liveKeyHeld[currentSoundPack][keyInd] === true;
+    }
+
     Keyboard.prototype.playKey = function(kc){
         var keyInd = this.getKeyInd(kc);
-        if(currentSounds[currentSoundPack][keyInd] != null){
+        if(keyInd >= 0 && !liveKeyHeld[currentSoundPack][keyInd] && currentSounds[currentSoundPack][keyInd] != null){
             this.midiKeyDown(kc);
             
             // send key code to midi editor
