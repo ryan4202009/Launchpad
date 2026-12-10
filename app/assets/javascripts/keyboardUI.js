@@ -121,7 +121,9 @@ var Keyboard_UI_Space = new function(){
                     // console.log(keyInd);
                     // console.log(e.keyCode);
                     // console.log($(".button-"+(keyInd)+"").attr("released"));
-                    if($(".button-"+(keyInd)+"").attr("released") == "true"){
+                    // Editor playback also changes the pad's visual state.
+                    // Use live input state so backing notes don't block overdubbing.
+                    if(!keyboard.isLiveKeyHeld(e.keyCode)){
                         keyboard.playKey(e.keyCode);
                     }
                     e.preventDefault();

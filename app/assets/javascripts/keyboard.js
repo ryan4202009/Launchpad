@@ -167,10 +167,13 @@ var Keyboard_Space = new function(){
                     var editorId = editorQueue.shift();
                     if(editorId != null) currentSounds[pack][kcInd].stop(editorId);
                 }
-                else if($(".button-"+(kcInd)+"").attr("pressure") == "true"){
+                else{
+                    liveKeyHeld[pack][kcInd] = false;
+                    if($(".button-"+(kcInd)+"").attr("pressure") == "true"){
                     if(liveSoundIds[pack][kcInd] != null)
                         currentSounds[pack][kcInd].stop(liveSoundIds[pack][kcInd]);
                     liveSoundIds[pack][kcInd] = null;
+                    }
                 }
                 $(".button-"+(kcInd)+"").attr("released","true");
                 $(".button-"+(kcInd)+"").removeAttr("style");
@@ -183,9 +186,14 @@ var Keyboard_Space = new function(){
     // play the key by finding the mapping,
     // stopping all sounds in key's linkedArea
     // and then playing sound
+    Keyboard.prototype.isLiveKeyHeld = function(kc){
+        var keyInd = this.getKeyInd(kc);
+        return keyInd >= 0 && liveKeyHeld[currentSoundPack][keyInd] === true;
+    }
+
     Keyboard.prototype.playKey = function(kc){
         var keyInd = this.getKeyInd(kc);
-        if(currentSounds[currentSoundPack][keyInd] != null){
+        if(keyInd >= 0 && !liveKeyHeld[currentSoundPack][keyInd] && currentSounds[currentSoundPack][keyInd] != null){
             this.midiKeyDown(kc);
             
             // send key code to midi editor
@@ -205,16 +213,30 @@ var Keyboard_Space = new function(){
             if(sound != null){
                 if(editorPlayback){
                     if(!editorSoundIds[pack][kcInd]) editorSoundIds[pack][kcInd] = [];
-                    sound.play(function(id){
-                        editorSoundIds[pack][kcInd].push(id);
-                    });
+                    var editorQueue = editorSoundIds[pack][kcInd];
+                    var editorQueueIndex = editorQueue.length;
+                    // Keep queue positions aligned even when a live press already
+                    // owns this note, so its later note-off cannot stop the wrong voice.
+                    editorQueue.push(null);
+                    if(!liveKeyHeld[pack][kcInd]){
+                        sound.play(function(id){
+                            editorQueue[editorQueueIndex] = id;
+                        });
+                    }
                 }
                 else{
+                    liveKeyHeld[pack][kcInd] = true;
                     if(liveSoundIds[pack][kcInd] != null)
                         sound.stop(liveSoundIds[pack][kcInd]);
-                    sound.play(function(id){
-                        liveSoundIds[pack][kcInd] = id;
-                    });
+                    liveSoundIds[pack][kcInd] = null;
+
+                    // If the backing chart is already playing this exact pad,
+                    // record the live press but don't start a second copy of its sound.
+                    if(!editorSoundIds[pack][kcInd] || editorSoundIds[pack][kcInd].length == 0){
+                        sound.play(function(id){
+                            liveSoundIds[pack][kcInd] = id;
+                        });
+                    }
 
                     // Linked-area muting applies only to live pad presses.
                     // Editor playback voices remain audible underneath new recordings.
@@ -317,6 +339,8 @@ var Keyboard_Space = new function(){
     // over an existing chart never cuts off the backing notes.
     var liveSoundIds = [[], [], [], []];
     var editorSoundIds = [[], [], [], []];
+    // Track physically held live pads separately from editor playback UI state.
+    var liveKeyHeld = [[], [], [], []];
     // reference to current song data
     var songDatas = [equinoxData, animalsData, electroData, ghetData, kyotoData, aeroData];
     var currentSongInd = 0;
